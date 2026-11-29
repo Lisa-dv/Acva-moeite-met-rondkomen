@@ -688,5 +688,357 @@ tabel_gt <- tabel %>%
   )
 tabel_gt
 
+
+library(dplyr)
+library(tidyr)
+library(gt)
+
+tabel_screenshot <- df %>%
+  mutate(
+    Leeftijdsgroep = factor(unname(labels[as.character(Leeftijd)]), levels = unname(labels)),
+    across(c(MoeiteMetRondkomen_32, LageVeerkracht_22, HogeVeerkracht_23), as.numeric)
+  ) %>%
+  filter(!is.na(MoeiteMetRondkomen_32)) %>%
+  select(Leeftijdsgroep, Stadsdeel, MoeiteMetRondkomen_32, LageVeerkracht_22, HogeVeerkracht_23) %>%
+  pivot_longer(
+    cols = c(MoeiteMetRondkomen_32, LageVeerkracht_22, HogeVeerkracht_23),
+    names_to = "Variabele",
+    values_to = "waarde"
+  ) %>%
+  mutate(Variabele = factor(unname(var_labels[Variabele]), levels = unname(var_labels))) %>%
+  group_by(Variabele, Leeftijdsgroep, Stadsdeel) %>%
+  summarise(
+    pct = mean(waarde, na.rm = TRUE),
+    n = sum(!is.na(waarde)),
+    .groups = "drop"
+  ) %>%
+  pivot_wider(names_from = Stadsdeel, values_from = c(pct, n)) %>%
+  arrange(Variabele, Leeftijdsgroep)
+
+gt_screenshot <- tabel_screenshot %>%
+  gt(rowname_col = "Leeftijdsgroep", groupname_col = "Variabele") %>%
+  tab_header(
+    title = html("<b>TABEL</b> | Moeite met rondkomen en veerkracht per stadsdeel en leeftijdsgroep")
+  ) %>%
+  tab_stubhead(label = "Leeftijdsgroep") %>%
+  tab_spanner("Percentage (%)", columns = c(pct_Noord, pct_Zuid)) %>%
+  tab_spanner("Aantal buurten (n)", columns = c(n_Noord, n_Zuid)) %>%
+  cols_label(
+    pct_Noord = "Noord", pct_Zuid = "Zuid",
+    n_Noord   = "Noord", n_Zuid   = "Zuid"
+  ) %>%
+  fmt_number(c(pct_Noord, pct_Zuid), decimals = 1, dec_mark = ",", sep_mark = ".") %>%
+  fmt_integer(c(n_Noord, n_Zuid), sep_mark = ".") %>%
+  cols_align("right", everything()) %>%
+  tab_style(cell_text(align = "center"), cells_stub()) %>%
+  tab_style(cell_text(weight = "bold"), cells_row_groups()) %>%
+  tab_style(
+    style = list(cell_text(style = "italic"), cell_fill(color = "#F3F4F6")),
+    locations = list(
+      cells_body(rows = Leeftijdsgroep == "18 jaar of ouder (totaal)"),
+      cells_stub(rows = Leeftijdsgroep == "18 jaar of ouder (totaal)")
+    )
+  ) %>%
+  opt_footnote_marks(marks = "standard") %>%
+  tab_footnote(
+    "Betreft de bredere leeftijdsgroep en is geen optelling van de rijen erboven.",
+    locations = cells_stub(rows = 3)
+  ) %>%
+  tab_options(
+    heading.align = "left",
+    table.font.size = px(15),
+    table.border.top.color = "grey60",
+    table.border.bottom.color = "grey60",
+    column_labels.border.bottom.color = "grey60",
+    table_body.hlines.color = "grey85"
+  )
+
+gt_screenshot
+gtsave(gt_screenshot, "tabel_screenshot.html")
+
+#table fix below
+
+df <- read.csv(
+  "df_samengevoegd.csv",
+  na.strings = c("NA", ".", "       ."),
+  strip.white = TRUE
+)
+
+labels <- c(
+  "53115" = "18 tot 65 jaar",
+  "80200" = "65 jaar of ouder",
+  "20300" = "18 jaar of ouder (totaal)"
+)
+
+var_labels <- c(
+  MoeiteMetRondkomen_32 = "Moeite met rondkomen",
+  LageVeerkracht_22     = "Lage veerkracht (%)",
+  HogeVeerkracht_23     = "Hoge veerkracht (%)"
+)
+
+tabel_breed <- df %>%
+  mutate(
+    Leeftijdsgroep = factor(unname(labels[as.character(Leeftijd)]), levels = unname(labels)),
+    Stadsdeel = factor(trimws(Stadsdeel), levels = c("Noord", "Zuid")),
+    across(c(MoeiteMetRondkomen_32, LageVeerkracht_22, HogeVeerkracht_23), as.numeric)
+  ) %>%
+  filter(!is.na(MoeiteMetRondkomen_32)) %>%
+  select(Leeftijdsgroep, Stadsdeel, MoeiteMetRondkomen_32, LageVeerkracht_22, HogeVeerkracht_23) %>%
+  pivot_longer(
+    cols = c(MoeiteMetRondkomen_32, LageVeerkracht_22, HogeVeerkracht_23),
+    names_to = "Variabele",
+    values_to = "waarde"
+  ) %>%
+  mutate(Variabele = factor(unname(var_labels[Variabele]), levels = unname(var_labels))) %>%
+  group_by(Leeftijdsgroep, Stadsdeel, Variabele) %>%
+  summarise(
+    pct = mean(waarde, na.rm = TRUE),
+    n = sum(!is.na(waarde)),
+    .groups = "drop"
+  ) %>%
+  pivot_wider(
+    names_from = Variabele,
+    values_from = c(pct, n),
+    names_sep = "___"
+  ) %>%
+  arrange(Leeftijdsgroep, Stadsdeel)
+tabel_gt_breed <- tabel_breed %>%
+  gt(rowname_col = "Stadsdeel", groupname_col = "Leeftijdsgroep") %>%
+  tab_header(
+    title = html("<b>TABEL</b> | Moeite met rondkomen en veerkracht per leeftijdsgroep en stadsdeel")
+  ) %>%
+  tab_stubhead(label = "Stadsdeel") %>%
+  tab_spanner(
+    label = "Moeite met rondkomen",
+    columns = c(`pct___Moeite met rondkomen`, `n___Moeite met rondkomen`)
+  ) %>%
+  tab_spanner(
+    label = "Lage veerkracht (%)",
+    columns = c(`pct___Lage veerkracht (%)`, `n___Lage veerkracht (%)`)
+  ) %>%
+  tab_spanner(
+    label = "Hoge veerkracht (%)",
+    columns = c(`pct___Hoge veerkracht (%)`, `n___Hoge veerkracht (%)`)
+  ) %>%
+  cols_label(
+    `pct___Moeite met rondkomen` = "%", `n___Moeite met rondkomen` = "n",
+    `pct___Lage veerkracht (%)`     = "%", `n___Lage veerkracht (%)`     = "n",
+    `pct___Hoge veerkracht (%)`     = "%", `n___Hoge veerkracht (%)`     = "n"
+  ) %>%
+  fmt_number(
+    columns = starts_with("pct___"),
+    decimals = 1,
+    dec_mark = ",",
+    sep_mark = "."
+  ) %>%
+  fmt_integer(
+    columns = starts_with("n___"),
+    sep_mark = "."
+  ) %>%
+  cols_align("right", everything()) %>%
+  tab_style(cell_text(align = "center"), cells_stub()) %>%
+  tab_style(cell_text(weight = "bold"), cells_row_groups()) %>%
+  tab_style(
+    style = list(cell_text(style = "italic"), cell_fill(color = "#F3F4F6")),
+    locations = list(
+      cells_body(rows = Leeftijdsgroep == "18 jaar of ouder (totaal)"),
+      cells_stub(rows = Leeftijdsgroep == "18 jaar of ouder (totaal)")
+    )
+  ) %>%
+  opt_footnote_marks(marks = "standard") %>%
+  tab_footnote(
+    "Betreft de bredere leeftijdsgroep en is geen optelling van de rijen erboven.",
+    locations = cells_row_groups(groups = "18 jaar of ouder (totaal)")
+  ) %>%
+  tab_options(
+    heading.align = "left",
+    table.font.size = px(15),
+    table.border.top.color = "grey60",
+    table.border.bottom.color = "grey60",
+    column_labels.border.bottom.color = "grey60",
+    table_body.hlines.color = "grey85"
+  )
+
+tabel_gt_breed
+gtsave(tabel_gt_breed, "tabel_breed.html")
+
+tabel_visueel <- df %>%
+  mutate(
+    Leeftijdsgroep = factor(unname(labels[as.character(Leeftijd)]), levels = unname(labels)),
+    Stadsdeel = factor(trimws(Stadsdeel), levels = c("Noord", "Zuid")),
+    across(c(MoeiteMetRondkomen_32, LageVeerkracht_22, HogeVeerkracht_23), as.numeric)
+  ) %>%
+  filter(!is.na(MoeiteMetRondkomen_32)) %>%
+  group_by(Leeftijdsgroep, Stadsdeel) %>%
+  summarise(
+    pct_moeite = mean(MoeiteMetRondkomen_32, na.rm = TRUE),
+    pct_laag   = mean(LageVeerkracht_22, na.rm = TRUE),
+    pct_hoog   = mean(HogeVeerkracht_23, na.rm = TRUE),
+    n          = sum(!is.na(MoeiteMetRondkomen_32)),
+    .groups    = "drop"
+  ) %>%
+  arrange(Leeftijdsgroep, desc(pct_moeite))
+
+
+tabel_gt_visueel <- tabel_visueel %>%
+  gt(rowname_col = "Stadsdeel", groupname_col = "Leeftijdsgroep") %>%
+  tab_header(
+    title = html("<b>TABEL</b> | Moeite met rondkomen en veerkracht per leeftijdsgroep en stadsdeel")
+  ) %>%
+  tab_stubhead(label = "Stadsdeel") %>%
+  tab_spanner(
+    label = "Gemiddeld percentage per buurt (%)",
+    columns = c(pct_moeite, pct_laag, pct_hoog)
+  ) %>%
+  cols_label(
+    pct_moeite = "Moeite met rondkomen",
+    pct_laag   = "Lage veerkracht",
+    pct_hoog   = "Hoge veerkracht",
+    n          = "Buurten (n)"
+  ) %>%
+  fmt_number(
+    columns = c(pct_moeite, pct_laag, pct_hoog),
+    decimals = 1,
+    dec_mark = ",",
+    sep_mark = "."
+  ) %>%
+  fmt_integer(columns = n, sep_mark = ".") %>%
+  # Subtle heatmap shading: warm tint for unfavorable indicators, cool tint for high resilience
+  data_color(
+    columns = c(pct_moeite, pct_laag),
+    palette = c("#FFF7ED", "#FDBA74")
+  ) %>%
+  data_color(
+    columns = pct_hoog,
+    palette = c("#EFF6FF", "#93C5FD")
+  ) %>%
+  # Visual divider separating percentages from sample size n
+  tab_style(
+    style = cell_borders(sides = "left", color = "grey75", weight = px(1.5)),
+    locations = list(cells_body(columns = n), cells_column_labels(columns = n))
+  ) %>%
+  cols_align("right", everything()) %>%
+  tab_style(cell_text(align = "center"), cells_stub()) %>%
+  tab_style(cell_text(weight = "bold"), cells_row_groups()) %>%
+  tab_style(
+    style = cell_text(style = "italic"),
+    locations = list(
+      cells_body(rows = Leeftijdsgroep == "18 jaar of ouder (totaal)"),
+      cells_stub(rows = Leeftijdsgroep == "18 jaar of ouder (totaal)")
+    )
+  ) %>%
+  opt_footnote_marks(marks = "standard") %>%
+  tab_footnote(
+    "Betreft de bredere leeftijdsgroep en is geen optelling van de rijen erboven.",
+    locations = cells_row_groups(groups = "18 jaar of ouder (totaal)")
+  ) %>%
+  tab_options(
+    heading.align = "left",
+    table.font.size = px(15),
+    table.border.top.color = "grey60",
+    table.border.bottom.color = "grey60",
+    column_labels.border.bottom.color = "grey60",
+    table_body.hlines.color = "grey85"
+  )
+
+tabel_gt_visueel
+gtsave(tabel_gt_visueel, "tabel_visueel.html")
+
+tab_source_note(
+  source_note = html(
+    "<div style='font-size: 13px; color: #374151; line-height: 1.5;'>
+        <b>Legenda kleurintensiteit (per kolom):</b><br>
+        <span style='display:inline-block; width:12px; height:12px; background:#FFF7ED; border:1px solid #D1D5DB; vertical-align:middle;'></span>
+        &rarr;
+        <span style='display:inline-block; width:12px; height:12px; background:#FDBA74; border:1px solid #D1D5DB; vertical-align:middle;'></span>
+        &nbsp;Lager naar hoger percentage <i>Moeite met rondkomen</i> / <i>Lage veerkracht</i> (ongunstiger)<br>
+        <span style='display:inline-block; width:12px; height:12px; background:#EFF6FF; border:1px solid #D1D5DB; vertical-align:middle;'></span>
+        &rarr;
+        <span style='display:inline-block; width:12px; height:12px; background:#93C5FD; border:1px solid #D1D5DB; vertical-align:middle;'></span>
+        &nbsp;Lager naar hoger percentage <i>Hoge veerkracht</i> (gunstiger)
+      </div>"
+  )
+  library(dplyr)
+  library(tidyr)
+  library(gt)
+  
+  tabel_gt_visueel <- tabel_visueel %>%
+    gt(rowname_col = "Stadsdeel", groupname_col = "Leeftijdsgroep") %>%
+    tab_header(
+      title = html("<b>TABEL</b> | Moeite met rondkomen en veerkracht per leeftijdsgroep en stadsdeel")
+    ) %>%
+    tab_stubhead(label = "Stadsdeel") %>%
+    tab_spanner(
+      label = "Gemiddeld percentage per buurt (%)",
+      columns = c(pct_moeite, pct_laag, pct_hoog)
+    ) %>%
+    cols_label(
+      pct_moeite = "Moeite met rondkomen",
+      pct_laag   = "Lage veerkracht",
+      pct_hoog   = "Hoge veerkracht",
+      n          = "Buurten (n)"
+    ) %>%
+    fmt_number(
+      columns = c(pct_moeite, pct_laag, pct_hoog),
+      decimals = 1,
+      dec_mark = ",",
+      sep_mark = "."
+    ) %>%
+    fmt_integer(columns = n, sep_mark = ".") %>%
+    data_color(
+      columns = c(pct_moeite, pct_laag),
+      palette = c("#FFF7ED", "#FDBA74")
+    ) %>%
+    data_color(
+      columns = pct_hoog,
+      palette = c("#EFF6FF", "#93C5FD")
+    ) %>%
+    tab_style(
+      style = cell_borders(sides = "left", color = "grey75", weight = px(1.5)),
+      locations = list(cells_body(columns = n), cells_column_labels(columns = n))
+    ) %>%
+    cols_align("right", everything()) %>%
+    tab_style(cell_text(align = "center"), cells_stub()) %>%
+    tab_style(cell_text(weight = "bold"), cells_row_groups()) %>%
+    tab_style(
+      style = cell_text(style = "italic"),
+      locations = list(
+        cells_body(rows = Leeftijdsgroep == "18 jaar of ouder (totaal)"),
+        cells_stub(rows = Leeftijdsgroep == "18 jaar of ouder (totaal)")
+      )
+    ) %>%
+    opt_footnote_marks(marks = "standard") %>%
+    tab_footnote(
+      "Betreft de bredere leeftijdsgroep en is geen optelling van de rijen erboven.",
+      locations = cells_row_groups(groups = "18 jaar of ouder (totaal)")
+    ) %>%
+    tab_source_note(
+      source_note = html(
+        "<div style='font-size: 13px; color: #374151; line-height: 1.5;'>
+        <b>Legenda kleurintensiteit (per kolom):</b><br>
+        <span style='display:inline-block; width:12px; height:12px; background:#FFF7ED; border:1px solid #D1D5DB; vertical-align:middle;'></span>
+        &rarr;
+        <span style='display:inline-block; width:12px; height:12px; background:#FDBA74; border:1px solid #D1D5DB; vertical-align:middle;'></span>
+        &nbsp;Lager naar hoger percentage <i>Moeite met rondkomen</i> / <i>Lage veerkracht</i> (ongunstiger)<br>
+        <span style='display:inline-block; width:12px; height:12px; background:#EFF6FF; border:1px solid #D1D5DB; vertical-align:middle;'></span>
+        &rarr;
+        <span style='display:inline-block; width:12px; height:12px; background:#93C5FD; border:1px solid #D1D5DB; vertical-align:middle;'></span>
+        &nbsp;Lager naar hoger percentage <i>Hoge veerkracht</i> (gunstiger)
+      </div>"
+      )
+    ) %>%
+    tab_options(
+      heading.align = "left",
+      table.font.size = px(15),
+      table.border.top.color = "grey60",
+      table.border.bottom.color = "grey60",
+      column_labels.border.bottom.color = "grey60",
+      table_body.hlines.color = "grey85"
+    )
+  
+  tabel_gt_visueel
+  gtsave(tabel_gt_visueel, "tabel_visueel.html")
+  
+
 ```
 
