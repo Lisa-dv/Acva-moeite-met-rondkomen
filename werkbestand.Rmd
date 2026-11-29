@@ -5,8 +5,12 @@ output: html_document
 
 # Maaike
 
-```{r}
 
+```{r}
+library(readr)
+moeite <- read_delim("data/datasetmoeitemetrondkomen2022.csv", 
+    delim = ";", escape_double = FALSE, trim_ws = TRUE)
+View(moeite)
 ```
 
 # Kees
