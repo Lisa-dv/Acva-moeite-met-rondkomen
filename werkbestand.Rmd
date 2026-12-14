@@ -1042,7 +1042,299 @@ tab_source_note(
   
   tabel_gt_visueel
   gtsave(tabel_gt_visueel, "tabel_visueel.html")
+   
+#---------------------------------------------------------------------------------------------------
+  library(tidyverse)
   
+ 
+  lbm_2022_adam <- Leefbaarometer_scores_buurten_2002_2022 %>%
+    filter(
+      jaar == 2022,
+      str_starts(bu_code, "BU0363")
+    )
+  
+  lbm_noord_zuid_2022 <- Leefbaarometer_scores_buurten_2002_2022 %>%
+    filter(
+      jaar == 2022,
+      str_detect(bu_code, "^BU0363[KN]")
+    ) %>%
+    mutate(
+      stadsdeel = if_else(str_starts(bu_code, "BU0363N"), "Noord", "Zuid")
+    )  
+view(lbm_noord_zuid_2022)
+view(lbm_2022_adam)
+lbm_noord_zuid_2022 %>%
+  count(stadsdeel)
+
+summary(lbm_noord_zuid_2022)
+
+lbm_2022_adam %>%
+  select(bu_code, bu_naam) %>%
+  arrange(bu_code) %>%
+  View()
+lbm_2022_adam %>%
+  mutate(wijkcode = str_sub(bu_code, 7, 8)) %>%
+  group_by(wijkcode) %>%
+  summarise(
+    aantal_buurten = n(),
+    voorbeeld_buurt = first(bu_naam)
+  ) %>%
+  print(n = 100)
+
+library(tidyverse)
+library(gt)
+
+df_csv <- read_delim(
+  file.choose(),
+  delim = ";",
+  show_col_types = FALSE
+)
+
+df_csv <- read_delim(
+  "C:/Users/samse/Downloads/Amsterdam_Noord_Zuid_buurten_met_Leefbaarometer_2022.csv",
+  delim = ";",
+  show_col_types = FALSE
+)
+
+list.files(
+  path = c(
+    "C:/Users/samse/OneDrive",
+    "C:/Users/samse/Downloads",
+    "C:/Users/samse/Desktop"
+  ),
+  pattern = "Amsterdam_Noord_Zuid",
+  recursive = TRUE,
+  full.names = TRUE
+)
+
+df_csv <- read_delim(
+  "Amsterdam_Noord_Zuid_buurten_met_Leefbaarometer_2022.csv",
+  delim = ";",
+  show_col_types = FALSE
+)
+
+
+samenvatting_totaal <- df_csv %>%
+  group_by(Stadsdeel) %>%
+  summarise(
+    `Moeite met rondkomen` = mean(MoeiteMetRondkomen_32, na.rm = TRUE),
+    `Lage veerkracht`      = mean(LageVeerkracht_22, na.rm = TRUE),
+    `Hoge veerkracht`      = mean(HogeVeerkracht_23, na.rm = TRUE),
+    `Buurten (n)`          = sum(!is.na(MoeiteMetRondkomen_32)),
+    .groups = "drop"
+  ) %>%
+  mutate(Leeftijdsgroep = "18 jaar of ouder (totaal)*")
+
+
+overige_groepen <- tribble(
+  ~Leeftijdsgroep,   ~Stadsdeel, ~`Moeite met rondkomen`, ~`Lage veerkracht`, ~`Hoge veerkracht`, ~`Buurten (n)`,
+  "18 tot 65 jaar",  "Noord",    30.0,                    20.0,               45.6,               57,
+  "18 tot 65 jaar",  "Zuid",     27.2,                    17.3,               46.6,               66,
+  "65 jaar of ouder","Noord",    19.8,                    17.3,               52.4,               57,
+  "65 jaar of ouder","Zuid",     18.7,                    15.7,               53.5,               65
+)
+
+alle_data <- bind_rows(overige_groepen, samenvatting_totaal)
+
+
+tabel_breed <- alle_data %>%
+  pivot_longer(
+    cols = c(`Moeite met rondkomen`, `Lage veerkracht`, `Hoge veerkracht`, `Buurten (n)`),
+    names_to = "Indicator",
+    values_to = "Waarde"
+  ) %>%
+  unite("Kolom", Leeftijdsgroep, Stadsdeel, sep = "__") %>%
+  pivot_wider(names_from = Kolom, values_from = Waarde) %>%
+
+  mutate(Indicator = factor(Indicator, levels = c(
+    "Moeite met rondkomen",
+    "Lage veerkracht",
+    "Hoge veerkracht",
+    "Buurten (n)"
+  ))) %>%
+  arrange(Indicator)
+
+
+gt_tabel <- tabel_breed %>%
+  gt(rowname_col = "Indicator") %>%
+  tab_header(
+    title = md("**TABEL** | Moeite met rondkomen en veerkracht per leeftijdsgroep en stadsdeel")
+  ) %>%
+
+tab_spanner_delim(delim = "__") %>%
+tab_stubhead(label = "Indicator / Gemiddeld (%)") %>%
+  
+
+  fmt_number(
+    rows = 1:3,
+    decimals = 1,
+    dec_mark = ","
+  ) %>%
+  fmt_number(
+    rows = 4,
+    decimals = 0
+  ) %>%
+  
+
+  data_color(
+    rows = 1:2, 
+    direction = "row",
+    palette = c("#FDF0E1", "#F5A65B")
+  ) %>%
+  data_color(
+    rows = 3,   
+    direction = "row",
+    palette = c("#EBF3FA", "#85B8F2")
+  ) %>%
+  
+
+  tab_style(
+    style = cell_text(style = "italic"),
+    locations = cells_body(columns = starts_with("18 jaar of ouder"))
+  ) %>%
+  
+
+  tab_style(
+    style = cell_borders(sides = "top", color = "#D3D3D3", weight = px(2)),
+    locations = list(cells_body(rows = 4), cells_stub(rows = 4))
+  ) %>%
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_column_spanners()
+  ) %>%
+  
+  tab_source_note(
+    source_note = md("*\\* Betreft de bredere leeftijdsgroep en is geen optelling van de kolommen ernaast.*")
+  ) %>%
+  tab_source_note(
+    source_note = md("**Legenda kleurintensiteit (per rij):** Licht → Donkeroranje: lager naar hoger percentage *Moeite met rondkomen / Lage veerkracht* (ongunstiger) | Licht → Donkerblauw: lager naar hoger percentage *Hoge veerkracht* (gunstiger).")
+  ) %>%
+  tab_options(
+    table.font.size = px(13),
+    heading.align = "left",
+    column_labels.border.bottom.width = px(2),
+    column_labels.border.bottom.color = "#808080"
+  )
+
+gt_tabel
+gtsave(gt_tabel, "tabel_omgedraaid.png")
+print(gt_tabel)
+gt
+install.packages("webshot2")
+library(webshot2)
+
+library(tidyverse)
+library(gt)
+
+# 1. Zet de tekstkolom 'lbm' om naar een echt decimaal getal (1 cijfer voor de komma)
+df_csv_clean <- df_csv %>%
+  mutate(
+    lbm_cijfers = str_remove_all(as.character(lbm), "\\."),
+    lbm_num = as.numeric(paste0(str_sub(lbm_cijfers, 1, 1), ".", str_sub(lbm_cijfers, 2)))
+  )
+
+# 2. Bereken de gemiddelden per stadsdeel uit df_csv_clean
+samenvatting_totaal <- df_csv_clean %>%
+  group_by(Stadsdeel) %>%
+  summarise(
+    `Moeite met rondkomen` = mean(MoeiteMetRondkomen_32, na.rm = TRUE),
+    `Lage veerkracht`      = mean(LageVeerkracht_22, na.rm = TRUE),
+    `Hoge veerkracht`      = mean(HogeVeerkracht_23, na.rm = TRUE),
+    `Leefbaarometer (lbm)` = mean(lbm_num, na.rm = TRUE),
+    `Buurten (n)`          = sum(!is.na(MoeiteMetRondkomen_32)),
+    .groups = "drop"
+  ) %>%
+  mutate(Leeftijdsgroep = "18 jaar of ouder (totaal)*")
+
+# 3. Overige leeftijdsgroepen (LBM is niet per leeftijd beschikbaar, dus NA)
+overige_groepen <- tribble(
+  ~Leeftijdsgroep,    ~Stadsdeel, ~`Moeite met rondkomen`, ~`Lage veerkracht`, ~`Hoge veerkracht`, ~`Leefbaarometer (lbm)`, ~`Buurten (n)`,
+  "18 tot 65 jaar",   "Noord",    30.0,                    20.0,               45.6,               NA_real_,               57,
+  "18 tot 65 jaar",   "Zuid",     27.2,                    17.3,               46.6,               NA_real_,               66,
+  "65 jaar of ouder", "Noord",    19.8,                    17.3,               52.4,               NA_real_,               57,
+  "65 jaar of ouder", "Zuid",     18.7,                    15.7,               53.5,               NA_real_,               65
+)
+
+alle_data <- bind_rows(overige_groepen, samenvatting_totaal)
+
+# 4. Draai de tabel om naar breed formaat
+tabel_breed <- alle_data %>%
+  pivot_longer(
+    cols = c(
+      `Moeite met rondkomen`,
+      `Lage veerkracht`,
+      `Hoge veerkracht`,
+      `Leefbaarometer (lbm)`,
+      `Buurten (n)`
+    ),
+    names_to = "Indicator",
+    values_to = "Waarde"
+  ) %>%
+  unite("Kolom", Leeftijdsgroep, Stadsdeel, sep = "__") %>%
+  pivot_wider(names_from = Kolom, values_from = Waarde) %>%
+  mutate(Indicator = factor(Indicator, levels = c(
+    "Moeite met rondkomen",
+    "Lage veerkracht",
+    "Hoge veerkracht",
+    "Leefbaarometer (lbm)",
+    "Buurten (n)"
+  ))) %>%
+  arrange(Indicator)
+
+# 5. Plot de tabel met gt
+gt_tabel <- tabel_breed %>%
+  gt(rowname_col = "Indicator") %>%
+  tab_header(
+    title = md("**TABEL** | Moeite met rondkomen, veerkracht en leefbaarheid per leeftijdsgroep en stadsdeel")
+  ) %>%
+  tab_spanner_delim(delim = "__") %>%
+  tab_stubhead(label = "Indicator") %>%
+  
+  # Formatteer percentages (rijen 1-3 op 1 decimaal), LBM-score (rij 4 op 2 decimalen) en n (rij 5 op 0)
+  fmt_number(rows = 1:3, decimals = 1, dec_mark = ",") %>%
+  fmt_number(rows = 4, decimals = 2, dec_mark = ",") %>%
+  fmt_number(rows = 5, decimals = 0) %>%
+  sub_missing(rows = 4, missing_text = "—") %>%
+  
+  # Kleurintensiteit per rij
+  data_color(rows = 1:2, direction = "row", palette = c("#FDF0E1", "#F5A65B"), na_color = "#FFFFFF") %>%
+  data_color(rows = 3:4, direction = "row", palette = c("#EBF3FA", "#85B8F2"), na_color = "#FFFFFF") %>%
+  
+  # Cursief voor '18 jaar of ouder (totaal)'
+  tab_style(
+    style = cell_text(style = "italic"),
+    locations = cells_body(columns = starts_with("18 jaar of ouder"))
+  ) %>%
+  
+  # Scheidingslijnen boven LBM-score en boven Buurten (n)
+  tab_style(
+    style = cell_borders(sides = "top", color = "#E0E0E0", weight = px(1.5)),
+    locations = list(cells_body(rows = 4), cells_stub(rows = 4))
+  ) %>%
+  tab_style(
+    style = cell_borders(sides = "top", color = "#D3D3D3", weight = px(2)),
+    locations = list(cells_body(rows = 5), cells_stub(rows = 5))
+  ) %>%
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_column_spanners()
+  ) %>%
+  
+  # Voetnoten en legenda
+  tab_source_note(
+    source_note = md("*\\* Betreft de bredere leeftijdsgroep en is geen optelling van de kolommen ernaast. De Leefbaarometer-score (lbm, schaal ca. 1–6) geldt voor de gehele buurt (Noord n = 58, Zuid n = 74) en wordt niet per leeftijdsgroep gemeten.*")
+  ) %>%
+  tab_source_note(
+    source_note = md("**Legenda kleurintensiteit (per rij):** Licht → Donkeroranje: lager naar hoger percentage *Moeite met rondkomen / Lage veerkracht* (ongunstiger) | Licht → Donkerblauw: lager naar hoger *Hoge veerkracht (%) / Leefbaarometer-score* (gunstiger).")
+  ) %>%
+  tab_options(
+    table.font.size = px(13),
+    heading.align = "left",
+    column_labels.border.bottom.width = px(2),
+    column_labels.border.bottom.color = "#808080"
+  )
+
+print(gt_tabel)
 
 ```
 
