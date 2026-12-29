@@ -1,5 +1,10 @@
 library(tidyverse)
 
-noord_zuid <- filter(amsterdam, str_detect(WijkenEnBuurten, "0363N|0363K"))
-view(noord_zuid)
-write.csv2(noord_zuid, "noord_zuid.csv")
+getwd()
+# hiermee kon ik zien welke werkmap r gebruikt om data uit te halen. 
+
+setwd("/Users/lisa/Documents/GitHub/Acva-moeite-met-rondkomen")
+getwd()
+#hiermee heb ik de werkmap verandert naar onze github map en kan ik daaruit data inladen 
+
+file.choose()
